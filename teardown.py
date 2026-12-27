@@ -5,7 +5,7 @@ import math
 import os
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 
 SCOPE = ('account','region','context','cluster_uid','namespace','service','arn')
 CODES = {'absent':0,'review':2,'unknown':3,'retain':4,'pending':5}
@@ -32,6 +32,11 @@ def validate(s):
     uid = s['uid']
     require(uid is None or isinstance(uid,str) and uid.strip()==uid and uid,'invalid UID')
     require(type(s['exists']) is bool and isinstance(s['tags'],dict),'invalid presence or tags')
+    keys = set(SCOPE) | {'observed_at','uid','exists','tags'}
+    if not s['exists']:
+        keys.add('missing_arn')
+        require(s.get('missing_arn') == s['arn'], 'missing exact ARN confirmation')
+    require(set(s) == keys, 'unrecognized snapshot fields')
     tags = s['tags']
     if s['exists']:
         require(all(isinstance(tags.get(k),str) and tags[k].strip() for k in TAGS)
@@ -41,7 +46,9 @@ def validate(s):
         require(not tags, 'unexpected tags on absent NLB')
     ts = s['observed_at']
     require(re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z',ts),'expected UTC timestamp')
-    return datetime.fromisoformat(ts[:-1]+'+00:00')
+    observed = datetime.fromisoformat(ts[:-1]+'+00:00')
+    require(observed <= datetime.now(timezone.utc), 'future observation')
+    return observed
 
 
 def compare(b,a,grace):

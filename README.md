@@ -1,8 +1,12 @@
-# NLB Teardown Check · 0.1.0 preview
+# NLB Teardown Check · 0.1.1 preview
 
 For platform teams retiring a Kubernetes LoadBalancer Service managed by the AWS Load Balancer Controller. Record the Service UID and the AWS Network Load Balancer ARN before teardown. After your existing workflow runs, check those same identities. The tool has no delete operation.
 
-**Validation status** · Offline fixtures and mocked CLI calls only. No live EKS validation or hosted CI run yet. Intended for non-production trials.
+**Validation status** · Offline fixtures and mocked CLI calls only. Live EKS validation remains open. Intended for non-production trials.
+
+**Upgrade from 0.1.0** · Discard old absence results. A synthetic test showed that an unmarked incomplete AWS list could yield false absence. Recollect with 0.1.1. When the list omits the recorded ARN, a separate exact-ARN query must return the AWS CLI v2 standard English LoadBalancerNotFound diagnostic with status 254. Success, timeouts, permissions errors and unfamiliar error formats yield unknown. Old negative snapshots lack the required missing_arn field. No check can establish the authenticity of edited JSON.
+
+**Run before cluster removal.** Both observations require Kubernetes API access. [Try a staging comparison and report what changed](PILOT.md).
 
 ## Try in under a minute
 
@@ -36,7 +40,7 @@ Check each command's exit status. A successful capture only means the snapshot w
 
 | Compare result | Exit | Meaning and action |
 |---|---:|---|
-| absent | 0 | No Service at the recorded name and no original ARN in the scoped observation. Retain the evidence. |
+| absent | 0 | No Service at the recorded name and the exact ARN lookup confirmed the regional absence. Retain the evidence. |
 | review | 2 | Service missing, original ARN still present after the interval. Check bindings, replacement workloads, other consumers and controller events manually. |
 | unknown | 3 | Incomplete, changed or inconsistent evidence. Collect again and check identity and permissions. |
 | retain | 4 | Original Service UID and ARN observed. Check the teardown job and finalizers. |

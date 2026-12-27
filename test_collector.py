@@ -20,6 +20,10 @@ def reply(data):
     return subprocess.CompletedProcess([], 0, stdout=json.dumps(data).encode())
 
 
+NOT_FOUND = subprocess.CompletedProcess([],254,stdout=b'',stderr=
+    b'An error occurred (LoadBalancerNotFound) when calling the DescribeLoadBalancers operation: missing')
+
+
 class CollectorTest(unittest.TestCase):
     def setUp(self):
         mock = patch("collector.subprocess.run")
@@ -57,10 +61,22 @@ class CollectorTest(unittest.TestCase):
     def test_gone_and_same_dns_reused(self):
         self.replies[2] = subprocess.CompletedProcess([], 0, stdout=b"")
         self.replies[3] = reply({"LoadBalancers": [dict(NLB, LoadBalancerArn=ARN[:-1]+"1")]})
+        self.replies[4] = NOT_FOUND
         snap = collect(*ARGS, arn=ARN)
         self.assertEqual((snap["uid"], snap["exists"], snap["tags"], snap["arn"]),
                          (None, False, {}, ARN))
-        self.assertEqual(self.run.call_count, 4)
+        self.assertEqual(self.run.call_count, 5)
+        self.assertEqual(self.run.call_args.args[0][3:5],['--load-balancer-arns',ARN])
+        self.assertEqual(snap['missing_arn'],ARN)
+
+    def test_silent_omission_conflict(self):
+        for probe in [reply({'LoadBalancers':[NLB]}),reply({'LoadBalancers':[]}),
+                      subprocess.CompletedProcess([],254,stdout=b'',stderr=b'AccessDenied'),
+                      subprocess.TimeoutExpired('aws',90)]:
+            self.run.side_effect=self.replies[:2]+[subprocess.CompletedProcess([],0,stdout=b''),
+                                                    reply({'LoadBalancers':[]}),probe]
+            with self.assertRaises(RuntimeError):
+                collect(*ARGS,arn=ARN)
 
     def test_residual(self):
         self.replies[2] = subprocess.CompletedProcess([], 0, stdout=b"")

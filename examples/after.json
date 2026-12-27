@@ -9,5 +9,6 @@
   "arn": "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/net/k8s-dev-api-0123456789/0123456789abcdef",
   "exists": false,
   "tags": {},
-  "observed_at": "2026-12-27T08:06:00Z"
+  "observed_at": "2026-12-27T08:06:00Z",
+  "missing_arn": "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/net/k8s-dev-api-0123456789/0123456789abcdef"
 }

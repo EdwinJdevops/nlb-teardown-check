@@ -65,11 +65,14 @@ def collect(namespace, service, region, context, profile, arn=None):
                  "Expected a DNS label")
     _require(re.fullmatch(r"[a-z0-9-]+", region), "Invalid AWS region")
 
-    def aws(*args):
+    def command(*args):
         cmd = ["aws", *args, "--region", region, "--output", "json", "--no-cli-pager"]
         if profile is not None:
             cmd.extend(["--profile", profile])
-        return _read(cmd)
+        return cmd
+
+    def aws(*args):
+        return _read(command(*args))
 
     account = aws("sts", "get-caller-identity").get("Account")
     _require(isinstance(account, str) and re.fullmatch("[0-9]{12}", account),
@@ -121,7 +124,21 @@ def collect(namespace, service, region, context, profile, arn=None):
         arn = matches[0]["LoadBalancerArn"]
         _require(matches[0].get("Type") == "network" and "/net/" in arn, "Expected an NLB")
         tags = _tags(aws("elbv2", "describe-tags", "--resource-arns", arn), arn)
-    return dict(account=account, region=region, context=context, namespace=namespace,
+    confirmation = {}
+    if not matches:
+        # A regional list alone cannot prove the saved ARN disappeared.
+        try:
+            probe = subprocess.run(command("elbv2", "describe-load-balancers",
+                                           "--load-balancer-arns", arn),
+                                   capture_output=True, stdin=subprocess.DEVNULL, timeout=90)
+        except (OSError, subprocess.SubprocessError):
+            raise RuntimeError("Exact ARN lookup failed") from None
+        expected = b"An error occurred (LoadBalancerNotFound) when calling the DescribeLoadBalancers operation:"
+        _require(probe.returncode == 254 and not probe.stdout.strip()
+                 and probe.stderr.strip().startswith(expected),
+                 "Exact ARN lookup did not confirm absence")
+        confirmation["missing_arn"] = arn
+    return dict(**confirmation, account=account, region=region, context=context, namespace=namespace,
                 service=service, uid=uid, arn=arn, exists=bool(matches), tags=tags,
                 cluster_uid=cluster_uid,
                 observed_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))

@@ -33,7 +33,7 @@ class DecisionTest(unittest.TestCase):
     def setUp(self):
         self.before = snapshot()
         self.remaining = dict(snapshot(), uid=None, observed_at="2026-12-27T08:05:00Z")
-        self.gone = dict(self.remaining, exists=False, tags={})
+        self.gone = dict(self.remaining, exists=False, tags={}, missing_arn=self.before['arn'])
 
     def test_absence_requires_both_observations(self):
         self.assertEqual(decide(self.before, self.gone, 300), "absent")
@@ -42,6 +42,13 @@ class DecisionTest(unittest.TestCase):
         self.assertEqual(decide(self.before, still_live, 300), "retain")
         inconsistent = dict(self.gone, uid=self.before["uid"])
         self.assertEqual(decide(self.before, inconsistent, 300), "unknown")
+
+    def test_unconfirmed_or_foreign_absence(self):
+        for extra in [dict(complete=False),dict(fresh=False),dict(version=10),
+                      dict(observed_at='2099-01-01T00:00:00Z'),dict(missing_arn='wrong')]:
+            self.assertEqual(decide(self.before,{**self.gone,**extra},0),'unknown')
+        self.gone.pop('missing_arn')
+        self.assertEqual(decide(self.before,self.gone,0),'unknown')
 
     def test_invalid_grace(self):
         for bad in (-1, False, "300", float("nan"), float("inf"), None):

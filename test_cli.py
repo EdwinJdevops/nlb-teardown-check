@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from test_collector import ACCOUNT, NLB, SVC, ARN, TAG, reply
+from test_collector import ACCOUNT, NLB, SVC, ARN, TAG, reply, NOT_FOUND
 import teardown
 
 
@@ -23,7 +23,7 @@ class CliTest(unittest.TestCase):
                 {'Key':'service.k8s.aws/resource','Value':'LoadBalancer'}]
         responses = head+[reply(SVC),reply({'LoadBalancers':[NLB]}),
                          reply({'TagDescriptions':[{'ResourceArn':ARN,'Tags':tags}]})]
-        post = head+[subprocess.CompletedProcess([],0,stdout=b''),reply({'LoadBalancers':[]})]
+        post = head+[subprocess.CompletedProcess([],0,stdout=b''),reply({'LoadBalancers':[]}),NOT_FOUND]
         with tempfile.TemporaryDirectory() as d, patch('collector.subprocess.run', side_effect=responses+post+post):
             b,a=Path(d)/'b.json',Path(d)/'a.json'
             self.assertEqual(self.call('before','--context','lab','--region','us-east-1','--namespace','apps','--service','api','--output',b),0)
